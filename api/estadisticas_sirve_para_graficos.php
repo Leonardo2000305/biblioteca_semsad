@@ -36,7 +36,7 @@ try {
         $a->execute([':d1' => $d1, ':d2' => $d2]);
         $b = $conexion->prepare("SELECT COUNT(*) FROM prestamo p WHERE p.fecha_devolucion_real IS NOT NULL AND DATE(p.fecha_devolucion_real) BETWEEN :d1 AND :d2");
         $b->execute([':d1' => $d1, ':d2' => $d2]);
-        $c = $conexion->prepare("SELECT COALESCE(SUM(monto),0) FROM multa WHERE estado_pago = 'Pagado' AND DATE(fecha_pago) BETWEEN :d1 AND :d2");
+        $c = $conexion->prepare("SELECT COALESCE(SUM(monto),0) FROM pago_multa WHERE DATE(fecha_pago) BETWEEN :d1 AND :d2");
         $c->execute([':d1' => $d1, ':d2' => $d2]);
         $d = $conexion->prepare("SELECT COUNT(DISTINCT p.id_usuario) FROM prestamo p WHERE $entregados AND DATE(p.fecha_salida) BETWEEN :d1 AND :d2");
         $d->execute([':d1' => $d1, ':d2' => $d2]);
@@ -57,7 +57,7 @@ try {
     };
     $prest = $agrupa("SELECT DATE_FORMAT(p.fecha_salida,'%Y-%m') m, COUNT(*) FROM prestamo p WHERE $entregados AND DATE(p.fecha_salida) BETWEEN :d1 AND :d2 GROUP BY m");
     $devol = $agrupa("SELECT DATE_FORMAT(p.fecha_devolucion_real,'%Y-%m') m, COUNT(*) FROM prestamo p WHERE p.fecha_devolucion_real IS NOT NULL AND DATE(p.fecha_devolucion_real) BETWEEN :d1 AND :d2 GROUP BY m");
-    $multa = $agrupa("SELECT DATE_FORMAT(fecha_pago,'%Y-%m') m, SUM(monto) FROM multa WHERE estado_pago = 'Pagado' AND DATE(fecha_pago) BETWEEN :d1 AND :d2 GROUP BY m");
+    $multa = $agrupa("SELECT DATE_FORMAT(fecha_pago,'%Y-%m') m, SUM(monto) FROM pago_multa WHERE DATE(fecha_pago) BETWEEN :d1 AND :d2 GROUP BY m");
     $meses = [];
     for ($i = 5; $i >= 0; $i--) {
         $m = date('Y-m', strtotime($mesFin . '-01 -' . $i . ' months'));
@@ -66,16 +66,16 @@ try {
 
     // Recaudación por método en el período.
     $q = $conexion->prepare("SELECT
-            COALESCE(SUM(CASE WHEN metodo_pago = 'QR' THEN monto END), 0) AS qr,
-            COALESCE(SUM(CASE WHEN metodo_pago = 'Efectivo' THEN monto END), 0) AS efectivo,
-            COALESCE(SUM(CASE WHEN metodo_pago IS NULL OR metodo_pago NOT IN ('QR','Efectivo') THEN monto END), 0) AS otros,
+            COALESCE(SUM(CASE WHEN metodo = 'QR' THEN monto END), 0) AS qr,
+            COALESCE(SUM(CASE WHEN metodo = 'Efectivo' THEN monto END), 0) AS efectivo,
+            COALESCE(SUM(CASE WHEN metodo IS NULL OR metodo NOT IN ('QR','Efectivo') THEN monto END), 0) AS otros,
             COUNT(*) AS cobros
-        FROM multa WHERE estado_pago = 'Pagado' AND DATE(fecha_pago) BETWEEN :d1 AND :d2");
+        FROM pago_multa WHERE DATE(fecha_pago) BETWEEN :d1 AND :d2");
     $q->execute([':d1' => $desde, ':d2' => $hasta]);
     $cob = $q->fetch(PDO::FETCH_ASSOC);
 
     // Multas pendientes ahora (no depende del período).
-    $pend = $conexion->query("SELECT COUNT(*) n, COALESCE(SUM(monto),0) total FROM multa WHERE estado_pago = 'Pendiente'")->fetch(PDO::FETCH_ASSOC);
+    $pend = $conexion->query("SELECT COUNT(*) n, COALESCE(SUM(m.monto - IFNULL((SELECT SUM(pm.monto) FROM pago_multa pm WHERE pm.id_multa = m.id_multa), 0)), 0) total FROM multa m WHERE m.estado_pago = 'Pendiente'")->fetch(PDO::FETCH_ASSOC);
 
     // Libros más solicitados en el período.
     $q = $conexion->prepare("SELECT mb.titulo, COUNT(*) veces

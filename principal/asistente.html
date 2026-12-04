@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Asistente de la biblioteca</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <style>
+        body { background: #f4f6fb; }
+        #chat { height: 60vh; overflow-y: auto; background: #fff; border-radius: 12px; padding: 16px; }
+        .burbuja { max-width: 85%; padding: 10px 14px; border-radius: 12px; margin-bottom: 10px; white-space: pre-line; }
+        .burbuja.yo { background: #0d6efd; color: #fff; margin-left: auto; }
+        .burbuja.ia { background: #e9ecf3; color: #212529; }
+        .aviso { font-size: .8rem; color: #6c757d; }
+    </style>
+</head>
+<body>
+<div class="container py-4" style="max-width: 760px;">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h4 mb-0">Asistente de la biblioteca</h1>
+        <a href="index.html" class="btn btn-outline-secondary btn-sm">Volver al catálogo</a>
+    </div>
+
+    <div id="chat" class="mb-3" aria-live="polite">
+        <div class="burbuja ia">Hola. Puedo decirte qué libros hay, dar un resumen de un libro o una opinión general sobre si sirve para estudiar.</div>
+    </div>
+
+    <div class="mb-3 d-flex flex-wrap gap-2">
+        <button class="btn btn-sm btn-outline-primary" data-pregunta="¿Qué libros hay disponibles?">¿Qué libros hay disponibles?</button>
+        <button class="btn btn-sm btn-outline-primary" data-pregunta="¿Tienen libros de ingeniería de software?">Libros de software</button>
+    </div>
+
+    <form id="formPregunta" class="d-flex gap-2 mb-4">
+        <input id="pregunta" class="form-control" maxlength="300" placeholder="Escribe tu pregunta..." required>
+        <button class="btn btn-primary" type="submit">Preguntar</button>
+    </form>
+
+    <div class="card p-3">
+        <label for="libro" class="form-label fw-semibold">Elige un libro</label>
+        <select id="libro" class="form-select mb-2"><option value="">Cargando libros...</option></select>
+        <div class="d-flex gap-2">
+            <button id="btnResumen" class="btn btn-outline-dark btn-sm" type="button">Ver resumen</button>
+            <button id="btnValoracion" class="btn btn-outline-dark btn-sm" type="button">¿Vale la pena para estudiar?</button>
+        </div>
+        <p class="aviso mt-2 mb-0">Los resúmenes y opiniones son generados por IA y pueden contener errores. Los datos de préstamos y disponibilidad son reales.</p>
+    </div>
+</div>
+
+<script>
+    window.SEMSAD_API = window.SEMSAD_API || '/backend';
+    const chat = document.getElementById('chat');
+
+    function burbuja(texto, tipo) {
+        const d = document.createElement('div');
+        d.className = 'burbuja ' + tipo;
+        d.textContent = texto; // textContent: nunca interpreta HTML
+        chat.appendChild(d);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function consultar(cuerpo) {
+        try {
+            const r = await fetch(window.SEMSAD_API + '/asistente_sirve_para_consultas_de_libros.php', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(cuerpo)
+            });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.status !== 'success') {
+                return { error: j.mensaje || 'No se pudo consultar el asistente.' };
+            }
+            return j;
+        } catch (e) {
+            return { error: 'Sin conexión con el servidor.' };
+        }
+    }
+
+    async function preguntar(texto) {
+        burbuja(texto, 'yo');
+        const j = await consultar({ accion: 'preguntar', pregunta: texto });
+        burbuja(j.error || j.respuesta, 'ia');
+    }
+
+    document.getElementById('formPregunta').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('pregunta');
+        const texto = input.value.trim();
+        if (!texto) return;
+        input.value = '';
+        preguntar(texto);
+    });
+
+    document.querySelectorAll('[data-pregunta]').forEach((b) => {
+        b.addEventListener('click', () => preguntar(b.dataset.pregunta));
+    });
+
+    async function cargarLibros() {
+        const sel = document.getElementById('libro');
+        try {
+            const r = await fetch(window.SEMSAD_API + '/obtener_libros_sirve_para_mostrar_catalogo.php', { credentials: 'include' });
+            const j = await r.json();
+            const libros = j.libros || [];
+            sel.innerHTML = '<option value="">Elige un libro...</option>';
+            libros.forEach((l) => {
+                const o = document.createElement('option');
+                o.value = l.id_material;
+                o.textContent = l.titulo;
+                sel.appendChild(o);
+            });
+        } catch (e) {
+            sel.innerHTML = '<option value="">No se pudieron cargar los libros</option>';
+        }
+    }
+
+    function libroElegido() {
+        const sel = document.getElementById('libro');
+        if (!sel.value) {
+            burbuja('Primero elige un libro de la lista.', 'ia');
+            return null;
+        }
+        return { id: Number(sel.value), titulo: sel.options[sel.selectedIndex].textContent };
+    }
+
+    document.getElementById('btnResumen').addEventListener('click', async () => {
+        const l = libroElegido();
+        if (!l) return;
+        burbuja('Quiero el resumen de: ' + l.titulo, 'yo');
+        const j = await consultar({ accion: 'resumen', id_material: l.id });
+        burbuja(j.error || j.respuesta, 'ia');
+    });
+
+    document.getElementById('btnValoracion').addEventListener('click', async () => {
+        const l = libroElegido();
+        if (!l) return;
+        burbuja('¿Vale la pena estudiar con: ' + l.titulo + '?', 'yo');
+        const j = await consultar({ accion: 'valoracion', id_material: l.id });
+        burbuja(j.error || j.respuesta, 'ia');
+    });
+
+    cargarLibros();
+</script>
+</body>
+</html>

@@ -142,9 +142,6 @@ try {
             semsad_responder(['status' => 'error', 'mensaje' => 'Escribe una pregunta de hasta 300 caracteres.'], 400);
         }
         $libros = asistente_buscar_libros($conexion, asistente_palabras($pregunta));
-        if (!$libros) {
-            semsad_responder(['status' => 'success', 'respuesta' => asistente_texto_lista([]), 'libros' => [], 'ia' => false]);
-        }
         $datos = array_map(fn($l) => [
             'titulo' => $l['titulo'], 'autores' => $l['autores'], 'categoria' => $l['categoria'],
             'agno' => $l['agno_publicacion'], 'disponibles' => (int)$l['disponibles'],
@@ -154,6 +151,7 @@ try {
             . 'Puedes explayarte: comenta por qué un libro encaja con lo que pide el estudiante, qué tipo de lector lo disfrutaría y cómo se compara con otro de la lista. '
             . 'Pero tus opiniones y explicaciones se limitan a los libros de la lista que recibes: no menciones libros, autores ni temas que no estén en esa lista, ni inventes datos. '
             . 'Si lo que pide el estudiante no está en la lista, dilo con naturalidad y sugiere la alternativa más cercana que sí esté. '
+            . 'Si la lista viene vacía, no te quedes callado: responde con naturalidad (si te saludan, saluda) y pregunta qué tema o libro busca el estudiante. '
             . 'Menciona la disponibilidad (cuántos ejemplares hay) cuando sea útil.';
         $usuario = "Pregunta: $pregunta\nLibros del catálogo (JSON):\n" . json_encode($datos, JSON_UNESCAPED_UNICODE);
         $texto = asistente_llamar_ia($cfg, $sistema, $usuario);

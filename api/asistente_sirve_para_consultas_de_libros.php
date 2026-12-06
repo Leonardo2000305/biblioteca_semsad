@@ -150,9 +150,12 @@ try {
             'agno' => $l['agno_publicacion'], 'disponibles' => (int)$l['disponibles'],
             'total' => (int)$l['total_ejemplares'], 'en_espera' => (int)$l['en_espera'],
         ], $libros);
-        $sistema = 'Eres el asistente de la Biblioteca SEMSAD. Responde en español, breve y claro. '
-            . 'Usa SOLO los libros de la lista que recibes: no inventes títulos, autores ni disponibilidad. '
-            . 'Si la lista no responde a la pregunta, dilo. Cuando la pregunta lo pida, indica cuántos ejemplares están disponibles.';
+        $sistema = 'Eres un asistente amable de la Biblioteca SEMSAD, que ayuda a estudiantes a elegir libros. '
+            . 'Responde en español, con un tono natural y cercano, como una persona de la biblioteca. '
+            . 'Usa SOLO los libros de la lista que recibes; no inventes títulos, autores, años ni disponibilidad. '
+            . 'Si la lista no responde a lo que pide el estudiante, dilo y ofrece la mejor alternativa de la lista. '
+            . 'Cuando sea útil, explica por qué un libro podría servirle (por ejemplo, por su año o su categoría) y menciona cuántos ejemplares hay disponibles. '
+            . 'Puedes responder en varios párrafos cortos si ayuda, sin listas técnicas ni frases repetidas.';
         $usuario = "Pregunta: $pregunta\nLibros del catálogo (JSON):\n" . json_encode($datos, JSON_UNESCAPED_UNICODE);
         $texto = asistente_llamar_ia($cfg, $sistema, $usuario);
         semsad_responder([

@@ -42,6 +42,7 @@
             <button id="btnResumen" class="btn btn-outline-dark btn-sm" type="button">Ver resumen</button>
             <button id="btnValoracion" class="btn btn-outline-dark btn-sm" type="button">¿Vale la pena para estudiar?</button>
         </div>
+        <div id="relacionados" class="small mt-3 text-muted"></div>
         <p class="aviso mt-2 mb-0">Los resúmenes y opiniones son generados por IA y pueden contener errores. Los datos de préstamos y disponibilidad son reales.</p>
     </div>
 </div>
@@ -137,6 +138,37 @@
         const j = await consultar({ accion: 'valoracion', id_material: l.id });
         burbuja(j.error || j.respuesta, 'ia');
     });
+
+    // "Te puede interesar": libros que suelen pedir los mismos estudiantes (o de la misma categoría).
+    async function mostrarRelacionados(id) {
+        const box = document.getElementById('relacionados');
+        box.innerHTML = '';
+        if (!id) return;
+        try {
+            const r = await fetch(window.SEMSAD_API + '/recomendados_sirve_para_libros_relacionados.php?id_material=' + encodeURIComponent(id), { credentials: 'include' });
+            const j = await r.json();
+            if (!r.ok || j.status !== 'success' || !j.libros.length) {
+                box.textContent = 'No hay libros relacionados todavía.';
+                return;
+            }
+            const titulo = document.createElement('div');
+            titulo.className = 'fw-semibold mb-1';
+            titulo.textContent = j.criterio === 'prestamos' ? 'Te puede interesar (lo piden los mismos estudiantes):' : 'Te puede interesar (de la misma categoría):';
+            box.appendChild(titulo);
+            const ul = document.createElement('ul');
+            ul.className = 'mb-0';
+            j.libros.forEach((l) => {
+                const li = document.createElement('li');
+                li.textContent = l.titulo;
+                ul.appendChild(li);
+            });
+            box.appendChild(ul);
+        } catch (e) {
+            box.textContent = 'No se pudieron cargar las recomendaciones.';
+        }
+    }
+
+    document.getElementById('libro').addEventListener('change', (e) => mostrarRelacionados(e.target.value));
 
     cargarLibros();
 </script>

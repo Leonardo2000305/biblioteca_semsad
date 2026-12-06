@@ -142,6 +142,10 @@ try {
             semsad_responder(['status' => 'error', 'mensaje' => 'Escribe una pregunta de hasta 300 caracteres.'], 400);
         }
         $libros = asistente_buscar_libros($conexion, asistente_palabras($pregunta));
+        // Si ninguna palabra coincide (por ejemplo "¿qué libros hay?"), se pasa el catálogo completo a la IA.
+        if (!$libros) {
+            $libros = asistente_buscar_libros($conexion, []);
+        }
         $datos = array_map(fn($l) => [
             'titulo' => $l['titulo'], 'autores' => $l['autores'], 'categoria' => $l['categoria'],
             'agno' => $l['agno_publicacion'], 'disponibles' => (int)$l['disponibles'],

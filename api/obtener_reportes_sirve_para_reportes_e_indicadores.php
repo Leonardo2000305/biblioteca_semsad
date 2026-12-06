@@ -42,8 +42,8 @@ try {
         'devoluciones_hoy'     => (int)$unico("SELECT COUNT(*) AS v FROM prestamo WHERE DATE(fecha_devolucion_real) = :h", [':h' => $hoy]),
         'prestamos_activos'    => (int)$unico("SELECT COUNT(*) AS v FROM prestamo WHERE estado IN ($activos)"),
         'multas_pendientes'    => (int)$unico("SELECT COUNT(*) AS v FROM multa WHERE estado_pago = 'Pendiente'"),
-        'multas_monto_pend'    => (float)$unico("SELECT COALESCE(SUM(monto),0) AS v FROM multa WHERE estado_pago = 'Pendiente'"),
-        'multas_cobradas'      => (float)$unico("SELECT COALESCE(SUM(monto),0) AS v FROM multa WHERE estado_pago = 'Pagado'"),
+        'multas_monto_pend'    => (float)$unico("SELECT COALESCE(SUM(m.monto - IFNULL((SELECT SUM(pm.monto) FROM pago_multa pm WHERE pm.id_multa = m.id_multa), 0)), 0) AS v FROM multa m WHERE m.estado_pago = 'Pendiente'"),
+        'multas_cobradas'      => (float)$unico("SELECT COALESCE(SUM(monto),0) AS v FROM pago_multa"),
         'usuarios_bloqueados'  => (int)$unico("SELECT COUNT(*) AS v FROM usuario WHERE estado IN ('Bloqueado','Suspendido')"),
     ];
 

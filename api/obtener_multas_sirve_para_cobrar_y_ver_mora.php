@@ -84,6 +84,7 @@ try {
     $tipoSql = $tieneTipo ? 'm.tipo_multa' : "'Por Mora'";
     $filas = $conexion->query(
         "SELECT m.id_multa, m.monto, m.estado_pago, $tipoSql AS tipo_multa,
+                (SELECT IFNULL(SUM(pm.monto), 0) FROM pago_multa pm WHERE pm.id_multa = m.id_multa) AS pagado,
                 p.id_usuario, p.fecha_limite, p.estado AS estado_prestamo, p.fecha_devolucion_real,
                 u.nombres, u.apellidos, u.correo, u.codigo_empleado, u.estado AS estado_usuario
            FROM multa m
@@ -108,6 +109,8 @@ try {
         $datos[] = [
             'id_multa'        => (int)$f['id_multa'],
             'monto'           => (float)$f['monto'],
+            'pagado'          => round((float)$f['pagado'], 2),
+            'saldo'           => round(max(0, (float)$f['monto'] - (float)$f['pagado']), 2),
             'estado_pago'     => $f['estado_pago'],
             'tipo_multa'      => $tipo,
             'dias_mora'       => $dias,

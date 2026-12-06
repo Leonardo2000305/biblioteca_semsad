@@ -44,18 +44,19 @@ try {
         if (!fechaCajaNoFutura($conexion, $fecha)) semsad_responder(['status' => 'error', 'mensaje' => 'No se puede cerrar ni consultar la caja de una fecha futura.'], 400);
 
         // Cobros del día: solo multas pagadas con fecha de cobro.
-        $q = $conexion->prepare("SELECT m.id_multa, m.monto, m.metodo_pago, m.fecha_pago, m.monto_recibido, m.cambio,
+        $q = $conexion->prepare("SELECT m.id_multa, pm.monto, pm.metodo AS metodo_pago, pm.fecha_pago, pm.monto_recibido, pm.cambio,
                                         u.nombres, u.apellidos, cob.nombres AS cob_nombres, cob.apellidos AS cob_apellidos,
                                         (SELECT mb.titulo FROM detalle_prestamo dp
                                            INNER JOIN ejemplar e ON e.id_ejemplar = dp.id_ejemplar
                                            INNER JOIN materialbibliografico mb ON mb.id_material = e.id_material
                                           WHERE dp.id_prestamo = p.id_prestamo LIMIT 1) AS titulo
-                                   FROM multa m
+                                   FROM pago_multa pm
+                                   INNER JOIN multa m ON m.id_multa = pm.id_multa
                                    INNER JOIN prestamo p ON p.id_prestamo = m.id_prestamo
                                    INNER JOIN usuario u ON u.id_usuario = p.id_usuario
-                                   LEFT JOIN usuario cob ON cob.id_usuario = m.id_cobrador
-                                  WHERE m.estado_pago = 'Pagado' AND DATE(m.fecha_pago) = :f
-                                  ORDER BY m.fecha_pago");
+                                   LEFT JOIN usuario cob ON cob.id_usuario = pm.id_cobrador
+                                  WHERE DATE(pm.fecha_pago) = :f
+                                  ORDER BY pm.fecha_pago");
         $q->execute([':f' => $fecha]);
         $ops = []; $tQR = 0.0; $tEf = 0.0; $tOtros = 0.0; $nQR = 0; $nEf = 0;
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $o) {
@@ -117,11 +118,11 @@ try {
 
         // Totales calculados por el servidor a partir de los cobros del día.
         $t = $conexion->prepare("SELECT
-                COALESCE(SUM(CASE WHEN metodo_pago = 'QR' THEN monto END), 0) AS qr,
-                COALESCE(SUM(CASE WHEN metodo_pago = 'Efectivo' THEN monto END), 0) AS ef,
-                COALESCE(SUM(CASE WHEN metodo_pago IS NULL OR metodo_pago NOT IN ('QR','Efectivo') THEN monto END), 0) AS otros,
+                COALESCE(SUM(CASE WHEN metodo = 'QR' THEN monto END), 0) AS qr,
+                COALESCE(SUM(CASE WHEN metodo = 'Efectivo' THEN monto END), 0) AS ef,
+                COALESCE(SUM(CASE WHEN metodo IS NULL OR metodo NOT IN ('QR','Efectivo') THEN monto END), 0) AS otros,
                 COALESCE(SUM(monto), 0) AS total
-            FROM multa WHERE estado_pago = 'Pagado' AND DATE(fecha_pago) = :f");
+            FROM pago_multa WHERE DATE(fecha_pago) = :f");
         $t->execute([':f' => $fecha]);
         $tot = $t->fetch(PDO::FETCH_ASSOC);
         $ef = round((float)$tot['ef'], 2);

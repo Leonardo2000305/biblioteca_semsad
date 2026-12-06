@@ -335,7 +335,7 @@
                         <span class="d-block fw-bold">${SEMSAD.esc(m.titulo)}</span>
                         <small class="text-secondary">Préstamo vencido el ${SEMSAD.esc(m.vencio || '—')}</small>
                     </span>
-                    <span class="monto">Bs ${Number(m.monto).toFixed(2)}</span>
+                    <span class="monto">Bs ${Number(m.monto).toFixed(2)}${Number(m.pagado) > 0 ? `<br><small class="text-secondary fw-normal">Saldo de Bs ${Number(m.monto_total).toFixed(2)} · ya pagado Bs ${Number(m.pagado).toFixed(2)}</small>` : ''}</span>
                 </label>`).join('');
         }
 

@@ -32,7 +32,7 @@ function asistente_llamar_ia(array $cfg, string $sistema, string $usuario): ?str
     $cuerpo = json_encode([
         'model'       => (string)($cfg['groq_modelo'] ?? 'llama-3.3-70b-versatile'),
         'temperature' => 0.2,
-        'max_tokens'  => 400,
+        'max_tokens'  => 1200,
         'messages'    => [
             ['role' => 'system', 'content' => $sistema],
             ['role' => 'user', 'content' => $usuario],
@@ -150,12 +150,11 @@ try {
             'agno' => $l['agno_publicacion'], 'disponibles' => (int)$l['disponibles'],
             'total' => (int)$l['total_ejemplares'], 'en_espera' => (int)$l['en_espera'],
         ], $libros);
-        $sistema = 'Eres un asistente amable de la Biblioteca SEMSAD, que ayuda a estudiantes a elegir libros. '
-            . 'Responde en español, con un tono natural y cercano, como una persona de la biblioteca. '
-            . 'Usa SOLO los libros de la lista que recibes; no inventes títulos, autores, años ni disponibilidad. '
-            . 'Si la lista no responde a lo que pide el estudiante, dilo y ofrece la mejor alternativa de la lista. '
-            . 'Cuando sea útil, explica por qué un libro podría servirle (por ejemplo, por su año o su categoría) y menciona cuántos ejemplares hay disponibles. '
-            . 'Puedes responder en varios párrafos cortos si ayuda, sin listas técnicas ni frases repetidas.';
+        $sistema = 'Eres un asistente conversacional de la Biblioteca SEMSAD. Hablas en español, de forma natural y cercana, como alguien que conoce bien el catálogo y disfruta recomendar libros. '
+            . 'Puedes explayarte: comenta por qué un libro encaja con lo que pide el estudiante, qué tipo de lector lo disfrutaría y cómo se compara con otro de la lista. '
+            . 'Pero tus opiniones y explicaciones se limitan a los libros de la lista que recibes: no menciones libros, autores ni temas que no estén en esa lista, ni inventes datos. '
+            . 'Si lo que pide el estudiante no está en la lista, dilo con naturalidad y sugiere la alternativa más cercana que sí esté. '
+            . 'Menciona la disponibilidad (cuántos ejemplares hay) cuando sea útil.';
         $usuario = "Pregunta: $pregunta\nLibros del catálogo (JSON):\n" . json_encode($datos, JSON_UNESCAPED_UNICODE);
         $texto = asistente_llamar_ia($cfg, $sistema, $usuario);
         semsad_responder([

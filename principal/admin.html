@@ -1313,6 +1313,7 @@
                         <td class="text-center no-print">
                             <button class="btn btn-sm btn-outline-secondary fw-bold me-1" onclick="verHistorial(${Number(u.id_usuario)})"><i class="fa-solid fa-clock-rotate-left me-1"></i>Historial</button>
                             <button class="btn btn-sm btn-outline-primary fw-bold me-1" onclick="enviarRecordatorio(${Number(u.id_usuario)}, this)"><i class="fa-solid fa-envelope me-1"></i>Recordar</button>
+                            <button class="btn btn-sm btn-outline-success fw-bold me-1" onclick="crearPlanPago(${Number(u.id_usuario)})"><i class="fa-solid fa-calendar-days me-1"></i>Plan de pago</button>
                             <button class="btn btn-sm btn-outline-danger fw-bold" onclick="irAMultas()"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Cobrar</button>
                         </td>
                     </tr>`).join('');
@@ -1338,6 +1339,73 @@
                 SEMSAD.toast('Error de conexión con el servidor.', 'error');
             } finally {
                 boton.disabled = false;
+            }
+        }
+
+        // Plan de pago: pide cuántas cuotas y crea el plan con el saldo actual del estudiante.
+        async function crearPlanPago(idUsuario) {
+            const dato = prompt('¿En cuántas cuotas quiere pagar? (de 2 a 12)', '3');
+            if (dato === null) return;
+            const n = parseInt(dato, 10);
+            if (!(n >= 2 && n <= 12)) { SEMSAD.toast('Escribe un número de cuotas entre 2 y 12.', 'error'); return; }
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/plan_pago_sirve_para_cuotas.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    body: JSON.stringify({ accion: 'crear', id_usuario: Number(idUsuario), cuotas: n })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'No se pudo crear el plan.', res.status === 'success' ? 'success' : 'error');
+            } catch (e) {
+                SEMSAD.toast('Error de conexión con el servidor.', 'error');
+            }
+        }
+
+        // Muestra en el historial el plan activo: cada cuota pagada, atrasada o pendiente.
+        async function cargarPlanEnHistorial(idUsuario) {
+            const cont = document.getElementById('histPlan');
+            if (!cont) return;
+            const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/plan_pago_sirve_para_cuotas.php?id_usuario=' + Number(idUsuario), { credentials: 'include' });
+                const res = await resp.json();
+                if (res.status !== 'success') { cont.innerHTML = `<p class="text-danger small">${h(res.mensaje || 'No se pudo cargar el plan.')}</p>`; return; }
+                if (!res.plan) {
+                    cont.innerHTML = res.saldo > 0
+                        ? '<p class="text-secondary small mb-0">Sin plan de pago activo. Puedes crear uno con el botón "Plan de pago".</p>'
+                        : '<p class="text-success small mb-0">Sin saldo pendiente y sin plan de pago activo.</p>';
+                    return;
+                }
+                const color = { 'Pagada': 'success', 'Atrasada': 'danger', 'Pendiente': 'secondary' };
+                const filas = res.plan.cuotas.map(c => `
+                    <tr>
+                        <td>Cuota ${Number(c.numero)}</td>
+                        <td class="text-end">Bs ${Number(c.monto).toFixed(2)}</td>
+                        <td>${h(c.fecha_limite)}</td>
+                        <td><span class="badge bg-${color[c.estado] || 'secondary'}">${h(c.estado)}</span></td>
+                    </tr>`).join('');
+                cont.innerHTML = `
+                    <h6 class="fw-bold">Plan de pago activo</h6>
+                    <p class="small text-secondary mb-2">Total Bs ${Number(res.plan.monto_total).toFixed(2)} · pagado desde el inicio del plan Bs ${Number(res.plan.pagado).toFixed(2)} · inicio ${h(res.plan.fecha_inicio)}</p>
+                    <div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Cuota</th><th class="text-end">Monto</th><th>Fecha límite</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div>
+                    <button class="btn btn-sm btn-outline-danger" onclick="cancelarPlanPago(${Number(idUsuario)})"><i class="fa-solid fa-ban me-1"></i>Cancelar plan</button>`;
+            } catch (e) {
+                cont.innerHTML = '<p class="text-danger small">Error de conexión al cargar el plan.</p>';
+            }
+        }
+
+        // Cancela el plan activo del estudiante.
+        async function cancelarPlanPago(idUsuario) {
+            if (!confirm('¿Cancelar el plan de pago? Las multas no cambian; solo se quita el calendario de cuotas.')) return;
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/plan_pago_sirve_para_cuotas.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    body: JSON.stringify({ accion: 'cancelar', id_usuario: Number(idUsuario) })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'No se pudo cancelar.', res.status === 'success' ? 'success' : 'error');
+                cargarPlanEnHistorial(idUsuario);
+            } catch (e) {
+                SEMSAD.toast('Error de conexión con el servidor.', 'error');
             }
         }
 
@@ -1380,7 +1448,9 @@
                     <h6 class="fw-bold">Préstamos</h6>
                     <div class="table-responsive mb-3"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Libro(s)</th><th>Vence</th><th>Devuelto</th><th>Estado</th></tr></thead><tbody>${prestamos}</tbody></table></div>
                     <h6 class="fw-bold">Multas y abonos</h6>
-                    <div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Multa</th><th class="text-end">Monto</th><th class="text-end">Pagado</th><th class="text-end">Saldo</th><th>Estado</th><th>Abonos</th></tr></thead><tbody>${multas}</tbody></table></div>`;
+                    <div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Multa</th><th class="text-end">Monto</th><th class="text-end">Pagado</th><th class="text-end">Saldo</th><th>Estado</th><th>Abonos</th></tr></thead><tbody>${multas}</tbody></table></div>
+                    <div id="histPlan" class="mt-3"></div>`;
+                cargarPlanEnHistorial(idUsuario);
             } catch (e) {
                 cuerpo.innerHTML = '<p class="text-danger">Error de conexión con el servidor.</p>';
             }

@@ -17,6 +17,7 @@ if (!$yo) {
 try {
     $q = $conexion->prepare(
         "SELECT m.id_multa, m.monto, m.estado_pago, p.fecha_limite, p.fecha_salida, p.id_prestamo,
+                (SELECT IFNULL(SUM(pm.monto),0) FROM pago_multa pm WHERE pm.id_multa = m.id_multa) AS pagado,
                 mb.titulo
            FROM multa m
            INNER JOIN prestamo p ON p.id_prestamo = m.id_prestamo
@@ -31,12 +32,17 @@ try {
     $multas = [];
     $total = 0.0;
     foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $m) {
-        $monto = (float)$m['monto'];
-        $total += $monto;
+        // El monto a pagar es el saldo: la multa menos los abonos ya cobrados.
+        $total_multa = (float)$m['monto'];
+        $pagado = round((float)$m['pagado'], 2);
+        $saldo = round(max(0, $total_multa - $pagado), 2);
+        $total += $saldo;
         $multas[] = [
             'id_multa' => (int)$m['id_multa'],
             'titulo'   => $m['titulo'] ?: 'Préstamo #' . (int)$m['id_prestamo'],
-            'monto'    => round($monto, 2),
+            'monto'    => $saldo,
+            'monto_total' => round($total_multa, 2),
+            'pagado'   => $pagado,
             'vencio'   => $m['fecha_limite'] ? date('d/m/Y', strtotime($m['fecha_limite'])) : '',
         ];
     }

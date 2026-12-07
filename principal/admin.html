@@ -1311,11 +1311,57 @@
                         <td class="text-end fw-bold text-danger">Bs ${Number(u.saldo).toFixed(2)}</td>
                         <td>${h(u.estado)}</td>
                         <td class="text-center no-print">
+                            <button class="btn btn-sm btn-outline-secondary fw-bold me-1" onclick="verHistorial(${Number(u.id_usuario)})"><i class="fa-solid fa-clock-rotate-left me-1"></i>Historial</button>
                             <button class="btn btn-sm btn-outline-danger fw-bold" onclick="irAMultas()"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Cobrar</button>
                         </td>
                     </tr>`).join('');
             } catch (e) {
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error de conexión con el servidor.</td></tr>';
+            }
+        }
+
+        // Historial de un estudiante: préstamos, multas y abonos, en una ventana.
+        async function verHistorial(idUsuario) {
+            const cuerpo = document.getElementById('histCuerpo');
+            const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            cuerpo.innerHTML = '<p class="text-secondary"><i class="fa-solid fa-spinner fa-spin me-2"></i>Cargando historial...</p>';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHistorial')).show();
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/historial_estudiante_sirve_para_ver_pagos.php?id_usuario=' + Number(idUsuario), { credentials: 'include' });
+                const res = await resp.json();
+                if (res.status !== 'success') {
+                    cuerpo.innerHTML = `<p class="text-danger">${h(res.mensaje || 'No se pudo cargar el historial.')}</p>`;
+                    return;
+                }
+                document.getElementById('histTitulo').innerText = 'Historial de ' + res.usuario.nombre;
+                const r = res.resumen;
+                const prestamos = res.prestamos.length
+                    ? res.prestamos.map(p => `<tr><td>${h(p.titulos)}</td><td>${h(p.fecha_limite)}</td><td>${h(p.devuelto || 'Sin devolver')}</td><td>${h(p.estado)}</td></tr>`).join('')
+                    : '<tr><td colspan="4" class="text-center text-secondary">Sin préstamos.</td></tr>';
+                const multas = res.multas.length
+                    ? res.multas.map(m => `
+                        <tr>
+                            <td>#${Number(m.id_multa)}</td>
+                            <td class="text-end">Bs ${Number(m.monto).toFixed(2)}</td>
+                            <td class="text-end">Bs ${Number(m.pagado).toFixed(2)}</td>
+                            <td class="text-end fw-bold ${Number(m.saldo) > 0 ? 'text-danger' : 'text-success'}">Bs ${Number(m.saldo).toFixed(2)}</td>
+                            <td>${h(m.estado_pago)}</td>
+                            <td class="small">${m.abonos.length ? m.abonos.map(a => `${h(a.fecha)} · Bs ${Number(a.monto).toFixed(2)} (${h(a.metodo)})`).join('<br>') : '<span class="text-secondary">Sin abonos</span>'}</td>
+                        </tr>`).join('')
+                    : '<tr><td colspan="6" class="text-center text-secondary">Sin multas.</td></tr>';
+                cuerpo.innerHTML = `
+                    <div class="row g-2 mb-3">
+                        <div class="col-6 col-md-3"><div class="border rounded p-2 text-center"><div class="small text-secondary">Préstamos</div><div class="fw-bold">${Number(r.prestamos)}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="border rounded p-2 text-center"><div class="small text-secondary">Total de multas</div><div class="fw-bold">Bs ${Number(r.total_multas).toFixed(2)}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="border rounded p-2 text-center"><div class="small text-secondary">Saldo pendiente</div><div class="fw-bold text-danger">Bs ${Number(r.saldo).toFixed(2)}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="border rounded p-2 text-center"><div class="small text-secondary">Estado de cuenta</div><div class="fw-bold">${h(res.usuario.estado)}</div></div></div>
+                    </div>
+                    <h6 class="fw-bold">Préstamos</h6>
+                    <div class="table-responsive mb-3"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Libro(s)</th><th>Vence</th><th>Devuelto</th><th>Estado</th></tr></thead><tbody>${prestamos}</tbody></table></div>
+                    <h6 class="fw-bold">Multas y abonos</h6>
+                    <div class="table-responsive"><table class="table table-sm align-middle"><thead class="table-light"><tr><th>Multa</th><th class="text-end">Monto</th><th class="text-end">Pagado</th><th class="text-end">Saldo</th><th>Estado</th><th>Abonos</th></tr></thead><tbody>${multas}</tbody></table></div>`;
+            } catch (e) {
+                cuerpo.innerHTML = '<p class="text-danger">Error de conexión con el servidor.</p>';
             }
         }
 
@@ -2504,5 +2550,20 @@
             }
         }
     </script>
+    <!-- MODAL HISTORIAL DEL ESTUDIANTE: préstamos, multas y abonos. Se llena con verHistorial(). -->
+    <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow-lg">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="histTitulo">Historial del estudiante</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="histCuerpo">
+                    <p class="text-secondary">Cargando...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
 </body>
 </html>

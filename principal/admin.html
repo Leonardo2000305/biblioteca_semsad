@@ -1312,11 +1312,32 @@
                         <td>${h(u.estado)}</td>
                         <td class="text-center no-print">
                             <button class="btn btn-sm btn-outline-secondary fw-bold me-1" onclick="verHistorial(${Number(u.id_usuario)})"><i class="fa-solid fa-clock-rotate-left me-1"></i>Historial</button>
+                            <button class="btn btn-sm btn-outline-primary fw-bold me-1" onclick="enviarRecordatorio(${Number(u.id_usuario)}, this)"><i class="fa-solid fa-envelope me-1"></i>Recordar</button>
                             <button class="btn btn-sm btn-outline-danger fw-bold" onclick="irAMultas()"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Cobrar</button>
                         </td>
                     </tr>`).join('');
             } catch (e) {
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error de conexión con el servidor.</td></tr>';
+            }
+        }
+
+        // Envía al estudiante un correo con su saldo pendiente.
+        async function enviarRecordatorio(idUsuario, boton) {
+            if (!confirm('¿Enviar al estudiante un correo con su saldo pendiente?')) return;
+            boton.disabled = true;
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/recordatorio_deuda_sirve_para_enviar_saldo.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_usuario: Number(idUsuario) })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'No se pudo enviar el recordatorio.', res.status === 'success' ? 'success' : 'error');
+            } catch (e) {
+                SEMSAD.toast('Error de conexión con el servidor.', 'error');
+            } finally {
+                boton.disabled = false;
             }
         }
 

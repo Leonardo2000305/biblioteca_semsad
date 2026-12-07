@@ -213,8 +213,20 @@ try {
         if (!$uso) {
             $uso = ['veces_prestado' => 0, 'en_espera' => 0, 'disponibles' => 0, 'total_ejemplares' => 0];
         }
+        // Calificación de los estudiantes (si la tabla de reseñas existe todavía).
+        $calif = ['promedio' => null, 'total' => 0];
+        try {
+            $rq = $conexion->prepare("SELECT ROUND(AVG(calificacion), 1) AS promedio, COUNT(*) AS total FROM resena_libro WHERE id_material = :m");
+            $rq->execute([':m' => $idMaterial]);
+            $calif = $rq->fetch(PDO::FETCH_ASSOC) ?: $calif;
+        } catch (PDOException $e) {
+            $calif = ['promedio' => null, 'total' => 0];
+        }
+        $textoCalif = (int)$calif['total'] > 0
+            ? "Calificación de estudiantes: {$calif['promedio']} de 5 estrellas ({$calif['total']} reseña(s))."
+            : 'Todavía no hay calificaciones de estudiantes.';
         $datos = "Se prestó {$uso['veces_prestado']} vez/veces; {$uso['en_espera']} persona(s) en lista de espera; "
-            . "{$uso['disponibles']} de {$uso['total_ejemplares']} ejemplares disponibles.";
+            . "{$uso['disponibles']} de {$uso['total_ejemplares']} ejemplares disponibles. " . $textoCalif;
         $texto = asistente_llamar_ia($cfg,
             'Da una opinión general breve (2 o 3 frases) en español sobre si este libro sirve para estudiar, según su tema y los datos de uso. '
             . 'Aclara que es una opinión general y no una reseña de lectores. No inventes reseñas ni citas.',
@@ -227,6 +239,8 @@ try {
                 'en_espera' => (int)$uso['en_espera'],
                 'disponibles' => (int)$uso['disponibles'],
                 'total_ejemplares' => (int)$uso['total_ejemplares'],
+                'calificacion' => $calif['promedio'] !== null ? (float)$calif['promedio'] : null,
+                'resenas' => (int)$calif['total'],
             ],
             'ia' => $texto !== null,
         ]);

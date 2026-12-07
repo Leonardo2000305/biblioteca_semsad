@@ -115,6 +115,7 @@
             <a href="#" class="nav-link" onclick="verModulo('inventario', this)"><i class="fa-solid fa-boxes-stacked"></i> Inventario</a>
             <a href="#" class="nav-link" onclick="verModulo('ventanilla', this)"><i class="fa-solid fa-right-left"></i> Ventanilla</a>
             <a href="#" class="nav-link" onclick="verModulo('multas', this)"><i class="fa-solid fa-hand-holding-dollar"></i> Multas y Sanciones</a>
+            <a href="#" class="nav-link" onclick="verModulo('cuentas', this)"><i class="fa-solid fa-file-invoice-dollar"></i> Cuentas por cobrar</a>
             <a href="#" class="nav-link" onclick="verModulo('caja', this)"><i class="fa-solid fa-cash-register"></i> Cierre de caja</a>
             <a href="#" class="nav-link" onclick="verModulo('comprobantes', this)"><i class="fa-solid fa-receipt"></i> Comprobantes</a>
             <a href="#" class="nav-link" onclick="verModulo('avisos', this)"><i class="fa-solid fa-envelope-circle-check"></i> Avisos de vencimiento</a>
@@ -369,6 +370,39 @@
                             <!-- Aquí cargarMultas() escribe una fila por multa. El botón Cobrar y Desbloquear abre la ventana abrirCobroMulta(). -->
                             <tbody id="tablaMultasBody">
                                 <tr><td colspan="6" class="text-center py-4">Cargando datos de multas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO CUENTAS POR COBRAR: estudiantes con saldo pendiente, de mayor a menor deuda. -->
+        <div id="secCuentas" class="modulo-vista d-none">
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom flex-wrap gap-2">
+                    <h5 class="fw-bold mb-0 text-danger">
+                        <i class="fa-solid fa-file-invoice-dollar me-2"></i>Cuentas por cobrar
+                        <span class="ms-2 fs-6 text-secondary fw-normal">Total pendiente: <span id="cuentasTotal" class="fw-bold text-danger">Bs 0.00</span></span>
+                    </h5>
+                    <button class="btn btn-sm btn-outline-danger no-print" onclick="cargarCuentas()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Estudiante</th>
+                                    <th>Correo</th>
+                                    <th class="text-center">Multas pendientes</th>
+                                    <th class="text-end">Total de multas</th>
+                                    <th class="text-end">Saldo por cobrar</th>
+                                    <th>Estado de cuenta</th>
+                                    <th class="text-center no-print">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaCuentasBody">
+                                <tr><td colspan="7" class="text-center py-4">Cargando cuentas...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -957,6 +991,7 @@
                 'inventario': 'Inventario de Libros',
                 'ventanilla': 'Ventanilla de Atención',
                 'multas': 'Control de Multas y Sanciones',
+                'cuentas': 'Cuentas por cobrar',
                 'caja': 'Cierre de caja',
                 'comprobantes': 'Comprobantes',
                 'avisos': 'Avisos de vencimiento',
@@ -970,6 +1005,9 @@
             if (nombreModulo === 'inventario') {
                 document.getElementById('secInventario').classList.remove('d-none');
                 cargarInventario();
+            } else if (nombreModulo === 'cuentas') {
+                document.getElementById('secCuentas').classList.remove('d-none');
+                cargarCuentas();
             } else if (nombreModulo === 'multas') {
                 document.getElementById('secMultas').classList.remove('d-none');
                 cargarMultas();
@@ -1247,6 +1285,46 @@
 
         /* ==================== MÓDULO DE MULTAS Y SANCIONES ==================== */
         // Pide las multas a la API y dibuja la tabla. Lee la respuesta como texto para detectar errores del servidor que no son JSON.
+        // Cuentas por cobrar: lista los estudiantes con saldo pendiente, de mayor a menor deuda.
+        async function cargarCuentas() {
+            const tbody = document.getElementById('tablaCuentasBody');
+            const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4"><i class="fa-solid fa-spinner fa-spin text-danger me-2"></i>Cargando cuentas...</td></tr>';
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/cuentas_por_cobrar_sirve_para_listar_saldos.php', { credentials: 'include' });
+                const res = await resp.json();
+                if (res.status !== 'success') {
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">${h(res.mensaje || 'No se pudieron cargar las cuentas.')}</td></tr>`;
+                    return;
+                }
+                document.getElementById('cuentasTotal').innerText = 'Bs ' + Number(res.total).toFixed(2);
+                if (!res.usuarios.length) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-success py-4">Nadie tiene saldo pendiente.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = res.usuarios.map(u => `
+                    <tr>
+                        <td class="fw-bold">${h(u.nombre)}</td>
+                        <td>${h(u.correo)}</td>
+                        <td class="text-center">${Number(u.multas)}</td>
+                        <td class="text-end">Bs ${Number(u.total_multas).toFixed(2)}</td>
+                        <td class="text-end fw-bold text-danger">Bs ${Number(u.saldo).toFixed(2)}</td>
+                        <td>${h(u.estado)}</td>
+                        <td class="text-center no-print">
+                            <button class="btn btn-sm btn-outline-danger fw-bold" onclick="irAMultas()"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Cobrar</button>
+                        </td>
+                    </tr>`).join('');
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger py-4">Error de conexión con el servidor.</td></tr>';
+            }
+        }
+
+        // Lleva al módulo de multas para cobrar desde ahí.
+        function irAMultas() {
+            const enlace = document.querySelector("a.nav-link[onclick*=\"'multas'\"]");
+            verModulo('multas', enlace);
+        }
+
         async function cargarMultas() {
             const tbody = document.getElementById('tablaMultasBody');
             tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4"><i class="fa-solid fa-spinner fa-spin text-danger me-2"></i>Cargando datos de multas...</td></tr>';

@@ -2,7 +2,7 @@
 // ARCHIVO: comprobantes_sirve_para_consultar.php
 // CAPA: BACKEND (API del servidor)
 // SIRVE PARA: dar los datos de un comprobante de pago de multa o de un comprobante de préstamo.
-// QUÉ HACE: GET tipo=pago|prestamo&id=N devuelve un comprobante; GET tipo=...&listar=1 devuelve la lista.
+// QUÉ HACE: GET tipo=pago|prestamo|abono&id=N devuelve un comprobante (abono = un cobro parcial o total de una multa); GET tipo=...&listar=1 devuelve la lista.
 //   El personal ve todos; un estudiante solo ve los suyos.
 // CONECTA CON: principal/comprobante.html y la sección Comprobantes de principal/admin.html
 require_once __DIR__ . '/conexion_sirve_para_conectar_base_datos.php';
@@ -117,6 +117,48 @@ try {
             ];
         }
         semsad_responder(['status' => 'success', 'lista' => $lista]);
+    }
+
+    if ($tipo === 'abono') {
+        // Comprobante de un abono concreto (un cobro parcial o total de una multa).
+        if ($id <= 0) semsad_responder(['status' => 'error', 'mensaje' => 'Falta el número del abono.'], 400);
+        $q = $conexion->prepare(
+            "SELECT pm.id_pago_multa, pm.id_multa, pm.monto, pm.metodo, pm.fecha_pago, pm.monto_recibido, pm.cambio,
+                    m.monto AS monto_multa, p.id_usuario, u.nombres, u.apellidos, u.correo,
+                    cob.nombres AS cob_nombres, cob.apellidos AS cob_apellidos,
+                    (SELECT IFNULL(SUM(pm2.monto), 0) FROM pago_multa pm2
+                      WHERE pm2.id_multa = pm.id_multa AND pm2.id_pago_multa <= pm.id_pago_multa) AS pagado_hasta,
+                    (SELECT mb.titulo FROM detalle_prestamo dp
+                       INNER JOIN ejemplar e ON e.id_ejemplar = dp.id_ejemplar
+                       INNER JOIN materialbibliografico mb ON mb.id_material = e.id_material
+                      WHERE dp.id_prestamo = p.id_prestamo LIMIT 1) AS titulo
+               FROM pago_multa pm
+               INNER JOIN multa m ON m.id_multa = pm.id_multa
+               INNER JOIN prestamo p ON p.id_prestamo = m.id_prestamo
+               INNER JOIN usuario u ON u.id_usuario = p.id_usuario
+               LEFT JOIN usuario cob ON cob.id_usuario = pm.id_cobrador
+              WHERE pm.id_pago_multa = :id"
+        );
+        $q->execute([':id' => $id]);
+        $f = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$f) semsad_responder(['status' => 'error', 'mensaje' => 'Ese abono no existe.'], 404);
+        if (!$esStaff && (int)$f['id_usuario'] !== $yo) semsad_responder(['status' => 'error', 'mensaje' => 'Ese comprobante no es tuyo.'], 403);
+        $saldo = max(0, round((float)$f['monto_multa'] - (float)$f['pagado_hasta'], 2));
+        semsad_responder(['status' => 'success', 'comprobante' => [
+            'tipo'        => 'abono',
+            'codigo'      => 'ABO-' . str_pad((string)$f['id_pago_multa'], 6, '0', STR_PAD_LEFT),
+            'usuario'     => $nombre($f['nombres'], $f['apellidos']),
+            'correo'      => $f['correo'],
+            'concepto'    => 'Abono a la multa #' . (int)$f['id_multa'] . ($f['titulo'] ? ' · ' . $f['titulo'] : ''),
+            'monto'       => (float)$f['monto'],
+            'monto_multa' => (float)$f['monto_multa'],
+            'saldo'       => (float)$saldo,
+            'metodo'      => $f['metodo'] ?: '—',
+            'fecha'       => $f['fecha_pago'],
+            'recibido'    => $f['monto_recibido'] !== null ? (float)$f['monto_recibido'] : null,
+            'cambio'      => $f['cambio'] !== null ? (float)$f['cambio'] : null,
+            'responsable' => $nombre($f['cob_nombres'], $f['cob_apellidos']),
+        ]]);
     }
 
     semsad_responder(['status' => 'error', 'mensaje' => 'Tipo de comprobante no válido.'], 400);

@@ -43,6 +43,7 @@
             <button id="btnValoracion" class="btn btn-outline-dark btn-sm" type="button">¿Vale la pena para estudiar?</button>
         </div>
         <div id="relacionados" class="small mt-3 text-muted"></div>
+        <div id="resenas" class="small mt-3"></div>
         <p class="aviso mt-2 mb-0">Los resúmenes y opiniones son generados por IA y pueden contener errores. Los datos de préstamos y disponibilidad son reales.</p>
     </div>
 </div>
@@ -168,7 +169,60 @@
         }
     }
 
-    document.getElementById('libro').addEventListener('change', (e) => mostrarRelacionados(e.target.value));
+    // Calificación del libro: promedio, comentarios y, si pidió el libro, su propia calificación.
+    async function mostrarResenas(id) {
+        const box = document.getElementById('resenas');
+        box.innerHTML = '';
+        if (!id) return;
+        const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const estrellas = (n) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
+        try {
+            const r = await fetch(window.SEMSAD_API + '/resenas_sirve_para_calificar_libros.php?id_material=' + encodeURIComponent(id), { credentials: 'include' });
+            const j = await r.json();
+            if (j.status !== 'success') { box.textContent = j.mensaje || 'No se pudieron cargar las reseñas.'; return; }
+            const cab = j.total > 0
+                ? `<div class="fw-semibold">${estrellas(j.promedio)} ${Number(j.promedio).toFixed(1)} · ${j.total} calificación(es)</div>`
+                : '<div class="text-muted">Todavía nadie ha calificado este libro.</div>';
+            const comentarios = j.comentarios.map((c) => `<li><b>${esc(c.nombre)}</b> ${estrellas(c.calificacion)} · ${esc(c.fecha)}<br>${esc(c.comentario)}</li>`).join('');
+            box.innerHTML = cab + (comentarios ? `<ul class="mt-1 mb-2">${comentarios}</ul>` : '');
+            if (j.puede_calificar) {
+                const mia = j.mi_resena;
+                const form = document.createElement('div');
+                form.className = 'border rounded-3 p-2 mt-2';
+                form.innerHTML = `
+                    <div class="fw-semibold mb-1">${mia ? 'Cambiar tu calificación' : 'Califica este libro'}</div>
+                    <select class="form-select form-select-sm mb-1" id="resenaCalif">
+                        ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${mia && mia.calificacion === n ? 'selected' : ''}>${estrellas(n)} (${n})</option>`).join('')}
+                    </select>
+                    <input class="form-control form-control-sm mb-1" id="resenaTexto" maxlength="300" placeholder="Comentario corto (opcional)" value="${esc(mia ? mia.comentario : '')}">
+                    <button class="btn btn-sm btn-dark" id="resenaEnviar" type="button">Enviar calificación</button>`;
+                box.appendChild(form);
+                document.getElementById('resenaEnviar').addEventListener('click', () => enviarResena(id));
+            } else {
+                box.insertAdjacentHTML('beforeend', '<div class="text-muted">Podrás calificar este libro cuando lo pidas en la biblioteca.</div>');
+            }
+        } catch (e) {
+            box.textContent = 'No se pudieron cargar las reseñas.';
+        }
+    }
+
+    async function enviarResena(id) {
+        const calif = Number(document.getElementById('resenaCalif').value);
+        const comentario = document.getElementById('resenaTexto').value.trim();
+        try {
+            const r = await fetch(window.SEMSAD_API + '/resenas_sirve_para_calificar_libros.php', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                body: JSON.stringify({ id_material: Number(id), calificacion: calif, comentario })
+            });
+            const j = await r.json();
+            if (j.status !== 'success') { alert(j.mensaje || 'No se pudo guardar.'); return; }
+            mostrarResenas(id);
+        } catch (e) {
+            alert('Error de conexión con el servidor.');
+        }
+    }
+
+    document.getElementById('libro').addEventListener('change', (e) => { mostrarRelacionados(e.target.value); mostrarResenas(e.target.value); });
 
     cargarLibros();
 </script>

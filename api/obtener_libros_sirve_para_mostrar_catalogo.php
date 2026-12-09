@@ -110,6 +110,17 @@ try {
             }
         }
     } catch (Throwable $ignorar) {}
+    // Libros que ya le toca retirar: fecha límite para pasar por la biblioteca.
+    $miAviso = [];
+    try {
+        if ($id_usuario > 0) {
+            $q = $conexion->prepare("SELECT id_material, fecha_limite_retiro FROM reserva WHERE id_usuario = :u AND estado = 'Pendiente' AND fecha_limite_retiro IS NOT NULL AND fecha_limite_retiro >= NOW()");
+            $q->execute([':u' => $id_usuario]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $f) {
+                $miAviso[(int)$f['id_material']] = date('d/m/Y', strtotime($f['fecha_limite_retiro']));
+            }
+        }
+    } catch (Throwable $ignorar) {}
 
     // 5. Formatear respuesta estandarizada
     $libros = [];
@@ -145,6 +156,7 @@ try {
             'categoria'        => $categoriaPorMaterial[$mId] ?? '',
             'en_cola'          => $colaPorMaterial[$mId] ?? 0,
             'mi_turno'         => $miTurno[$mId] ?? 0,
+            'mi_aviso'         => $miAviso[$mId] ?? null,
             'mi_solicitud'     => (int)($solicitudesPorUsuario[$mId] ?? 0)   // id del préstamo pendiente de entrega (0 = ninguna)
         ];
     }

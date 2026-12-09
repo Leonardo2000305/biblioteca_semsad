@@ -1435,7 +1435,7 @@
                             <td class="text-end">Bs ${Number(m.pagado).toFixed(2)}</td>
                             <td class="text-end fw-bold ${Number(m.saldo) > 0 ? 'text-danger' : 'text-success'}">Bs ${Number(m.saldo).toFixed(2)}</td>
                             <td>${h(m.estado_pago)}</td>
-                            <td class="small">${m.abonos.length ? m.abonos.map(a => `${h(a.fecha)} · Bs ${Number(a.monto).toFixed(2)} (${h(a.metodo)})`).join('<br>') : '<span class="text-secondary">Sin abonos</span>'}</td>
+                            <td class="small">${m.abonos.length ? m.abonos.map(a => `${h(a.fecha)} · Bs ${Number(a.monto).toFixed(2)} (${h(a.metodo)}) <a href="comprobante.html?tipo=abono&id=${Number(a.id)}" target="_blank" rel="noopener" class="ms-1"><i class="fa-solid fa-receipt"></i> Comprobante</a>`).join('<br>') : '<span class="text-secondary">Sin abonos</span>'}</td>
                         </tr>`).join('')
                     : '<tr><td colspan="6" class="text-center text-secondary">Sin multas.</td></tr>';
                 cuerpo.innerHTML = `

@@ -64,7 +64,20 @@
         function pintar(c) {
             document.getElementById('compCodigo').innerText = c.codigo;
             document.title = c.codigo + ' - Biblioteca SEMSAD';
-            if (c.tipo === 'pago') {
+            if (c.tipo === 'abono') {
+                document.getElementById('compCuerpo').innerHTML = `
+                    <div class="comp-titulo">Comprobante de Abono</div>
+                    ${fila('Usuario', esc(c.usuario))}
+                    ${fila('Concepto', esc(c.concepto))}
+                    ${fila('Método de pago', esc(c.metodo))}
+                    ${c.recibido !== null ? fila('Dinero recibido', bs(c.recibido)) + fila('Cambio entregado', bs(c.cambio)) : ''}
+                    ${fila('Fecha y hora', fecha(c.fecha))}
+                    ${fila('Responsable del cobro', esc(c.responsable))}
+                    ${fila('Total de la multa', bs(c.monto_multa))}
+                    ${fila('Saldo que queda por pagar', bs(c.saldo))}
+                    <div class="comp-fila"><span>Abono recibido</span><span class="comp-total">${bs(c.monto)}</span></div>
+                    <div class="comp-ok"><i class="fa-solid fa-circle-check me-1"></i><b>Abono registrado correctamente.</b> ${c.saldo > 0 ? 'Todavía queda saldo pendiente en esta multa.' : 'Con este pago la multa queda cancelada.'}</div>`;
+            } else if (c.tipo === 'pago') {
                 document.getElementById('compCuerpo').innerHTML = `
                     <div class="comp-titulo">Comprobante de Pago</div>
                     ${fila('Usuario', esc(c.usuario))}
@@ -88,7 +101,7 @@
 
         async function cargar() {
             const cuerpo = document.getElementById('compCuerpo');
-            if (!['pago', 'prestamo'].includes(tipo) || !id) {
+            if (!['pago', 'prestamo', 'abono'].includes(tipo) || !id) {
                 cuerpo.innerHTML = '<p class="text-center text-danger mb-0">Comprobante no válido.</p>';
                 return;
             }

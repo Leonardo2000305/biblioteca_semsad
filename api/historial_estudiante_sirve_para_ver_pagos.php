@@ -57,7 +57,7 @@ try {
     );
     $mq->execute([':u' => $idUsuario]);
     $ap = $conexion->prepare(
-        "SELECT pm.monto, pm.metodo, pm.fecha_pago FROM pago_multa pm WHERE pm.id_multa = :m ORDER BY pm.fecha_pago, pm.id_pago_multa"
+        "SELECT pm.id_pago_multa, pm.monto, pm.metodo, pm.fecha_pago FROM pago_multa pm WHERE pm.id_multa = :m ORDER BY pm.fecha_pago, pm.id_pago_multa"
     );
     $multas = [];
     $totalMultas = 0.0;
@@ -69,6 +69,7 @@ try {
         foreach ($ap->fetchAll(PDO::FETCH_ASSOC) as $a) {
             $pagado += (float)$a['monto'];
             $abonos[] = [
+                'id'     => (int)$a['id_pago_multa'],
                 'monto'  => round((float)$a['monto'], 2),
                 'metodo' => $a['metodo'] ?? '',
                 'fecha'  => $a['fecha_pago'] ? date('d/m/Y H:i', strtotime($a['fecha_pago'])) : '',

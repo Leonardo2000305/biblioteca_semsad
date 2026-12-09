@@ -16,6 +16,7 @@ header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-W
 header('Content-Type: application/json; charset=utf-8');
 
 require_once 'conexion_sirve_para_conectar_base_datos.php';
+require_once __DIR__ . '/reglas_prestamos_sirve_para_multas_y_plazos.php';
 // Permisos: solo Administrador o Bibliotecario pueden registrar devoluciones.
 semsad_requerir_rol(['Administrador', 'Bibliotecario']);
 
@@ -95,6 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         $conexion->commit();
+        // Lista de espera: si el libro tiene cola, el siguiente turno recibe un correo de "disponible".
+        semsad_avisar_reservas_disponibles($conexion, $cfg);
 
         // Respuesta JSON de éxito.
         echo json_encode([

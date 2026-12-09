@@ -432,6 +432,11 @@
                     }
                 }
 
+                // Si le toca retirar este libro, se lo avisa con la fecha límite (la copia ya quedó libre para él).
+                if (libro.mi_aviso) {
+                    botonHTML = `<div class="alert alert-success py-2 small mt-2 mb-0"><i class="fa-solid fa-bell me-1"></i>¡Ya está disponible para ti! Retíralo antes del ${SEMSAD.esc(libro.mi_aviso)}.</div>` + botonHTML;
+                }
+
                 // Etiqueta con la categoría del libro (solo si tiene una).
                 const catHTML = libro.categoria ? `<span class="badge bg-light text-secondary border ms-1 mb-2">${SEMSAD.esc(libro.categoria)}</span>` : '';
 

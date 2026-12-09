@@ -6,6 +6,7 @@
 // pone sus ejemplares como Disponibles y corrige ejemplares que quedaron como Prestados sin un préstamo vigente. Responde un JSON con el resultado.
 // CONECTA CON: conexion_sirve_para_conectar_base_datos.php; pantalla de administración de préstamos (revisar qué archivo HTML la llama).
 require_once 'conexion_sirve_para_conectar_base_datos.php';
+require_once __DIR__ . '/reglas_prestamos_sirve_para_multas_y_plazos.php';
 // Solo personal de la biblioteca (Administrador / Bibliotecario)
 // Solo personal (Administrador o Bibliotecario). Si no lo es, la petición se corta aquí.
 semsad_requerir_rol(['Administrador', 'Bibliotecario']);
@@ -66,9 +67,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Confirma todos los cambios de la transacción.
         $conexion->commit();
 
+        // Lista de espera: si el libro tiene cola, el siguiente turno recibe un correo de "disponible".
+        $avisados = semsad_avisar_reservas_disponibles($conexion, $cfg);
+        $extra = $avisados ? " Se avisó por correo a $avisados persona(s) de la lista de espera." : '';
+
         semsad_responder([
             'status' => 'success',
-            'mensaje' => '¡Libro devuelto con éxito! El ejemplar ya se encuentra disponible en el catálogo.'
+            'mensaje' => '¡Libro devuelto con éxito! El ejemplar ya se encuentra disponible en el catálogo.' . $extra
         ]);
 
     } catch (Exception $e) {

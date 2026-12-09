@@ -139,6 +139,61 @@ function semsad_hora_corte_siguiente(DateTimeImmutable $ahora): DateTimeImmutabl
     return $ahora->modify('+1 day')->setTime(10, 0, 0);
 }
 
+/**
+ * Tras una devolución: asigna el libro al siguiente turno de la lista de espera y envía
+ * un correo a cada persona que todavía no lo recibió. Devuelve cuántos correos se enviaron.
+ * Si falla, solo se guarda en el log: la devolución ya quedó registrada.
+ */
+function semsad_avisar_reservas_disponibles(PDO $c, array $cfg): int
+{
+    $enviados = 0;
+    try {
+        semsad_caducar_reservas($c);
+        // Sin la columna de la migración de avisos no se envían correos, pero la devolución sigue normal.
+        if (!semsad_tiene_columna($c, 'reserva', 'aviso_correo_at')) {
+            return 0;
+        }
+        $ahora = (new DateTimeImmutable('now', new DateTimeZone('America/La_Paz')))->format('Y-m-d H:i:s');
+        $q = $c->prepare("SELECT r.id_reserva, r.fecha_limite_retiro, u.nombres, u.apellidos, u.correo, m.titulo
+                            FROM reserva r
+                            INNER JOIN usuario u ON u.id_usuario = r.id_usuario
+                            INNER JOIN materialbibliografico m ON m.id_material = r.id_material
+                           WHERE r.estado = 'Pendiente' AND r.aviso_correo_at IS NULL
+                             AND r.fecha_limite_retiro IS NOT NULL AND r.fecha_limite_retiro >= :ahora");
+        $q->execute([':ahora' => $ahora]);
+        $marcar = $c->prepare("UPDATE reserva SET aviso_correo_at = NOW() WHERE id_reserva = :r");
+
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            if (empty($f['correo'])) {
+                continue;
+            }
+            $nombre = htmlspecialchars(trim($f['nombres'] . ' ' . $f['apellidos']), ENT_QUOTES, 'UTF-8');
+            $libro  = htmlspecialchars($f['titulo'] ?: 'el libro', ENT_QUOTES, 'UTF-8');
+            $limite = date('d/m/Y', strtotime($f['fecha_limite_retiro']));
+            $asunto = 'Tu libro ya está disponible - Biblioteca SEMSAD';
+            $cuerpo = "<html><body style='font-family:Arial,sans-serif;color:#1e293b'>"
+                    . "<h2 style='color:#1d4ed8'>Biblioteca SEMSAD</h2>"
+                    . "<p>Hola $nombre,</p>"
+                    . "<p>El libro <b>$libro</b> que esperabas ya está disponible para ti. "
+                    . "Pasa por la biblioteca a retirarlo a más tardar el <b>$limite</b>; si no lo retiras hasta esa fecha, pasa al siguiente turno.</p>"
+                    . "<p style='color:#64748b;font-size:12px'>Este es un aviso automático; no respondas a este correo.</p></body></html>";
+            $headers = "MIME-Version: 1.0\r\nContent-Type: text/html; charset=UTF-8\r\n"
+                     . 'From: Biblioteca SEMSAD <' . $cfg['mail_from'] . ">\r\n"
+                     . 'X-Mailer: PHP/' . phpversion();
+            $ok = @mail($f['correo'], '=?UTF-8?B?' . base64_encode($asunto) . '?=', $cuerpo, $headers);
+            if (!$ok) {
+                error_log('[SEMSAD] aviso de reserva disponible no enviado a ' . $f['correo']);
+                continue;   // queda sin marca: se reintenta en la siguiente devolución
+            }
+            $marcar->execute([':r' => (int)$f['id_reserva']]);
+            $enviados++;
+        }
+    } catch (Throwable $e) {
+        error_log('[SEMSAD] semsad_avisar_reservas_disponibles: ' . $e->getMessage());
+    }
+    return $enviados;
+}
+
 function semsad_caducar_reservas(PDO $c): void
 {
     try {
